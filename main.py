@@ -11,10 +11,24 @@ class Instance:
     starts: list[tuple[int, int]]
     targets: list[tuple[int, int]]
     step_count: int
+    grid_dims: tuple[int, int]
 
 
 def load_instance(input_file_name: str) -> Instance:
-    return Instance()
+    starts = []
+    targets = []
+    with open(input_file_name, "r") as file:
+        m, n = map(int, file.readline().split())
+        k = int(file.readline())
+        t = int(file.readline())
+        for _ in range(k):
+            sx, sy, tx, ty = map(int, file.readline().split())
+            starts.append((sx, sy))
+            targets.append((tx, ty))
+
+    return Instance(
+        agent_count=k, starts=starts, targets=targets, step_count=t, grid_dims=(m, n)
+    )
 
 
 def encode(instance: Instance) -> tuple[Any, Any]:
