@@ -15,7 +15,14 @@ File format is following:
 <s_k_x> <s_k_y> <t_k_x> <t_k_y>
 
 - pro mrizkovy graf
-- makespan objective
+## makespan objective
+- each solution attempt works with some T but the optimum is not known in advance
+- assume trivial bounds T_low, T_high
+    - T_low = min_(i){|s_i_x - t_i_x| + |s_i_y - t_i_y|}
+    - T_high = K*M*N
+- iterate for T = T_low...T_high, break at first SAT
+
+- if SAT not reached at T=T_high => UNSAT
 
 ## High level solution
 
