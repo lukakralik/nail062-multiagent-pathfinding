@@ -42,12 +42,9 @@ def encode(instance: Instance) -> tuple[list[list[int]], int]:
     ):  # found this approahc under the name "stride formula"
         return 1 + (
             ((x * instance.grid_dims[1] + y) * instance.agent_count + a)
-            * instance.step_count
-            * t
+            * (instance.step_count + 1)
+            + t
         )
-
-    #    dim_x_range = range(instance.grid_dims[0])
-    #    dim_y_range = range(instance.grid_dims[1])
 
     for a, ((sx, sy), (tx, ty)) in enumerate(zip(instance.starts, instance.targets)):
         clauses.append([ground(sx, sy, a, 0)])
@@ -88,12 +85,15 @@ def encode(instance: Instance) -> tuple[list[list[int]], int]:
 
     # TODO: position swap?
 
-    unique = set()
-    for cl in clauses:
-        for v in cl:
-            unique.add(abs(v))  # |Var({v})| = |Var({-v})|
-
-    return (clauses, len(unique))
+    return (
+        clauses,
+        ground(
+            instance.grid_dims[0] - 1,
+            instance.grid_dims[1] - 1,
+            instance.agent_count - 1,
+            instance.step_count,
+        ),
+    )
 
 
 def call_solver(cnf, nr_vars, output_name, solver_name, verbosity):
@@ -110,6 +110,24 @@ def call_solver(cnf, nr_vars, output_name, solver_name, verbosity):
 
 def print_result(result: Any) -> str:
     pass
+
+
+def get_time_bounds(instance: Instance):
+    """
+    lower: largest manhattan distance between agent start and target
+    """
+    lower = max(
+        [
+            abs(sx - tx) + abs(sy - ty)
+            for ((sx, sy), (tx, ty)) in zip(instance.starts, instance.targets)
+        ]
+    )
+    m, n = instance.grid_dims
+    upper = 4 * max(m, n) + 8 * min(m, n)
+    # the upper bound is from https://arxiv.org/html/2408.05385v1
+    # no other parts of the paper except for the upper bound were used
+
+    return (lower, upper)
 
 
 def main():
@@ -146,9 +164,7 @@ def main():
 
     args = parser.parse_args()
     instance = load_instance(args.input)
-
-    lower_t = 1  # TODO
-    upper_t = 100  # TODO
+    lower_t, upper_t = get_time_bounds(instance)
 
     for t in range(lower_t, upper_t):
         instance.step_count = t
