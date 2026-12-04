@@ -22,8 +22,9 @@ File format is following:
 - each solution attempt works with some T but the optimum is not known in advance
 - assume trivial bounds T_low, T_high
     - T*low = min*(i){|s_i_x - t_i_x| + |s_i_y - t_i_y|}
-    - T_high = K*M*N
-- iterate for T = T_low...T_high, break at first SAT
+    - T_high = 4 x min(M, N) + 8 x max(M, N)
+        - min(m, n) >= 3 (for the upper bound assumption)
+    - iterate for T = T_low...T_high, break at first SAT
 
 - if SAT not reached at T=T_high => UNSAT
 

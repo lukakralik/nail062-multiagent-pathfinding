@@ -78,12 +78,30 @@ def encode(instance: Instance) -> tuple[list[list[int]], int]:
     # agent collision
     for x, y in grid:
         for a in range(instance.agent_count):
-            for b in range(instance.agent_count):
+            for b in range(a + 1, instance.agent_count):
                 for t in range(instance.step_count + 1):
-                    if a < b:  # wlog
-                        clauses.append([-ground(x, y, a, t), -ground(x, y, b, t)])
+                    clauses.append([-ground(x, y, a, t), -ground(x, y, b, t)])
 
-    # TODO: position swap?
+    # illegal swap
+    for x1, y1 in grid:
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            x2, y2 = x1 + dx, y1 + dy
+            if (0 > x2 or x2 >= instance.grid_dims[0]) or (
+                0 > y2 or y2 >= instance.grid_dims[1]
+            ):
+                continue
+
+            for a in range(instance.agent_count):
+                for b in range(a + 1, instance.agent_count):
+                    for t in range(instance.step_count):
+                        clauses.append(
+                            [
+                                -ground(x1, y1, a, t),
+                                -ground(x2, y2, a, t + 1),
+                                -ground(x2, y2, b, t),
+                                -ground(x1, y1, b, t + 1),
+                            ]
+                        )
 
     return (
         clauses,
