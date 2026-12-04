@@ -10,8 +10,8 @@ class Instance:
     agent_count: int
     starts: list[tuple[int, int]]
     targets: list[tuple[int, int]]
-    step_count: int
     grid_dims: tuple[int, int]
+    step_count: int = 0
 
 
 def load_instance(input_file_name: str) -> Instance:
@@ -20,26 +20,87 @@ def load_instance(input_file_name: str) -> Instance:
     with open(input_file_name, "r") as file:
         m, n = map(int, file.readline().split())
         k = int(file.readline())
-        t = int(file.readline())
+        #        t = int(file.readline())
         for _ in range(k):
             sx, sy, tx, ty = map(int, file.readline().split())
             starts.append((sx, sy))
             targets.append((tx, ty))
 
-    return Instance(
-        agent_count=k, starts=starts, targets=targets, step_count=t, grid_dims=(m, n)
-    )
+    return Instance(agent_count=k, starts=starts, targets=targets, grid_dims=(m, n))
 
 
-def encode(instance: Instance) -> tuple[Any, Any]:
-    pass
+def encode(instance: Instance) -> tuple[list[list[int]], int]:
+    clauses = []  # unique DIMACS identifier for ((x, y) agent, time) combination
+    grid = [
+        (x, y)
+        for x in range(instance.grid_dims[0])
+        for y in range(instance.grid_dims[1])
+    ]
+
+    def ground(
+        x: int, y: int, a: int, t: int
+    ):  # found this approahc under the name "stride formula"
+        return 1 + (
+            ((x * instance.grid_dims[1] + y) * instance.agent_count + a)
+            * instance.step_count
+            * t
+        )
+
+    #    dim_x_range = range(instance.grid_dims[0])
+    #    dim_y_range = range(instance.grid_dims[1])
+
+    for a, ((sx, sy), (tx, ty)) in enumerate(zip(instance.starts, instance.targets)):
+        clauses.append([ground(sx, sy, a, 0)])
+        clauses.append([ground(tx, ty, a, instance.step_count)])
+
+    for t in range(instance.step_count + 1):
+        for a in range(instance.agent_count):
+            clauses.append([ground(x, y, a, t) for x, y in grid])
+            for i, (x1, y1) in enumerate(grid):
+                for x2, y2 in grid[i + 1 :]:
+                    clauses.append([-ground(x1, y1, a, t), -ground(x2, y2, a, t)])
+
+    for x, y in grid:
+        for a in range(instance.agent_count):
+            for t in range(instance.step_count):
+                transitions = [  # as an implication
+                    -ground(x, y, a, t),
+                    ground(x, y, a, t + 1),
+                ]
+
+                if x > 0:
+                    transitions.append(ground(x - 1, y, a, t + 1))
+                if y > 0:
+                    transitions.append(ground(x, y - 1, a, t + 1))
+                if x < instance.grid_dims[0] - 1:
+                    transitions.append(ground(x + 1, y, a, t + 1))
+                if y < instance.grid_dims[1] - 1:
+                    transitions.append(ground(x, y + 1, a, t + 1))
+                clauses.append(transitions)
+
+    # agent collision
+    for x, y in grid:
+        for a in range(instance.agent_count):
+            for b in range(instance.agent_count):
+                for t in range(instance.step_count + 1):
+                    if a < b:  # wlog
+                        clauses.append([-ground(x, y, a, t), -ground(x, y, b, t)])
+
+    # TODO: position swap?
+
+    unique = set()
+    for cl in clauses:
+        for v in cl:
+            unique.add(abs(v))  # |Var({v})| = |Var({-v})|
+
+    return (clauses, len(unique))
 
 
 def call_solver(cnf, nr_vars, output_name, solver_name, verbosity):
     with open(output_name, "w") as file:
         file.write("p cnf " + str(nr_vars) + " " + str(len(cnf)) + "\n")
         for clause in cnf:
-            file.write(" ".join(str(lit) for lit in clause) + "\n")
+            file.write(" ".join(str(lit) for lit in clause) + " 0\n")
 
     return subprocess.run(
         ["./" + solver_name, "-model", "-verb=" + str(verbosity), output_name],
@@ -85,9 +146,15 @@ def main():
 
     args = parser.parse_args()
     instance = load_instance(args.input)
-    cnf, nr_vars = encode(instance)
-    result = call_solver(cnf, nr_vars, args.output, args.solver, args.verb)
-    print_result(result)
+
+    lower_t = 1  # TODO
+    upper_t = 100  # TODO
+
+    for t in range(lower_t, upper_t):
+        instance.step_count = t
+        cnf, nr_vars = encode(instance)
+        result = call_solver(cnf, nr_vars, args.output, args.solver, args.verb)
+        print_result(result)
 
 
 if __name__ == "__main__":
