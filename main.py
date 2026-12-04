@@ -29,7 +29,9 @@ def load_instance(input_file_name: str) -> Instance:
     return Instance(agent_count=k, starts=starts, targets=targets, grid_dims=(m, n))
 
 
-def encode(instance: Instance) -> tuple[list[list[int]], int]:
+def encode(
+    instance: Instance,
+) -> tuple[list[list[int]], int, dict[int, tuple[int, int, int, int]]]:
     clauses = []  # unique DIMACS identifier for ((x, y) agent, time) combination
     grid = [
         (x, y)
@@ -37,14 +39,18 @@ def encode(instance: Instance) -> tuple[list[list[int]], int]:
         for y in range(instance.grid_dims[1])
     ]
 
+    deground = {}
+
     def ground(
         x: int, y: int, a: int, t: int
     ):  # found this approahc under the name "stride formula"
-        return 1 + (
+        var_id = 1 + (
             ((x * instance.grid_dims[1] + y) * instance.agent_count + a)
             * (instance.step_count + 1)
             + t
         )
+        deground[var_id] = (x, y, a, t)
+        return var_id
 
     for a, ((sx, sy), (tx, ty)) in enumerate(zip(instance.starts, instance.targets)):
         clauses.append([ground(sx, sy, a, 0)])
@@ -111,28 +117,70 @@ def encode(instance: Instance) -> tuple[list[list[int]], int]:
             instance.agent_count - 1,
             instance.step_count,
         ),
+        deground,
     )
 
 
-def call_solver(cnf, nr_vars, output_name, solver_name, verbosity):
+def call_solver(
+    cnf: list[list[int]],
+    nr_vars: int,
+    output_name: str,
+    solver_name: str,
+    verbosity: int,
+) -> tuple[bytes, bool]:
     with open(output_name, "w") as file:
         file.write("p cnf " + str(nr_vars) + " " + str(len(cnf)) + "\n")
         for clause in cnf:
             file.write(" ".join(str(lit) for lit in clause) + " 0\n")
 
-    return subprocess.run(
+    stdout = subprocess.run(
         ["./" + solver_name, "-model", "-verb=" + str(verbosity), output_name],
         stdout=subprocess.PIPE,
-    )
+    ).stdout
+    return (stdout, b" SATISFIABLE\n" in stdout)
 
 
-def print_result(result: Any) -> str:
-    pass
+def print_result(
+    stdout: bytes, instance: Instance, deground: dict[int, tuple[int, int, int, int]]
+) -> None:
+    for line in stdout.decode("utf-8").split("\n"):
+        print(
+            line
+        )  # print the whole output of the SAT solver to stdout, so you can see the raw output for yourself
+
+    print("""
+    ######################################################################################
+    ###########[ Human readable result of the multi-agent pathfinding problem ]###########
+    ######################################################################################
+    """)
+
+    model = []
+    for line in stdout.decode("utf-8").split("\n"):
+        if line.startswith("v "):
+            for token in line.split()[1:-1]:
+                val = int(token)
+                if val > 0:
+                    model.append(val)
+
+    paths = [
+        [(-1, -1)] * (instance.step_count + 1) for _ in range(instance.agent_count)
+    ]
+
+    for var_id in model:
+        if var_id in deground:
+            x, y, a, t = deground[var_id]
+            paths[a][t] = (x, y)
+
+    print(f"Makespan optimum: {instance.step_count}")
+    for a, path in enumerate(paths):
+        coords = " -> ".join(f"({x},{y})" for x, y in path)
+        print(f"Agent {a}: {coords}")
 
 
 def get_time_bounds(instance: Instance):
     """
     lower: largest manhattan distance between agent start and target
+    upper: optiized, naive would be KMN
     """
     lower = max(
         [
@@ -184,11 +232,19 @@ def main():
     instance = load_instance(args.input)
     lower_t, upper_t = get_time_bounds(instance)
 
-    for t in range(lower_t, upper_t):
+    is_sat = False
+    for t in range(lower_t, upper_t + 1):
         instance.step_count = t
-        cnf, nr_vars = encode(instance)
-        result = call_solver(cnf, nr_vars, args.output, args.solver, args.verb)
-        print_result(result)
+        cnf, nr_vars, deground = encode(instance)
+        result, is_sat = call_solver(cnf, nr_vars, args.output, args.solver, args.verb)
+
+        if is_sat:
+            print("SATISFIABLE\n\n")
+            print_result(result, instance, deground)
+            break
+
+    if not is_sat:
+        print("UNSATISFIABLE\n\n")
 
 
 if __name__ == "__main__":
