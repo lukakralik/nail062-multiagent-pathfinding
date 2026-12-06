@@ -30,7 +30,8 @@ The input file format of files under `input/` is following:
 
 - each solution attempt works with a specified T but the optimum is not known in advance
 - assume trivial bounds `T_l`, `T_h`
-    - $T_l = max(\{|s_i_x - t_i_x| + |s_i_y - t_i_y|\})_i$
+    - $T_l = \max \left( \{ |s_{i,x} - t_{i,x}| + |s_{i,y} - t_{i,y}| \} \right)$
+        - longest manhattan distance
     - $T_h = 4 \times min(M, N) \times 8 x max(M, N)$
         - under assumption that $min(m, n) >= 3$
     - iterate for $T = T_l, \dots, T_h$, break at first SAT
@@ -40,16 +41,36 @@ The input file format of files under `input/` is following:
 
 ### Encoding
 
-For each tuple $(x, y, a, t)$ there is a bijective mapping to a DIMACS id $\{1, \dots, M \cdot N \cdot K \cdot (T + 1)\}$ Later of which would be the trivial upper bound. Semantically, it corresponds to the agent `a` being at posi
+For each tuple $(x, y, a, t)$ there is a bijective mapping to a DIMACS id $\{1, \dots, M \cdot N \cdot K \cdot (T + 1)\}$ Later of which would be the trivial upper bound. Semantically, it corresponds to the agent `a` being at position `x`, `y` in time `t` if the variable with this ID is true. The translation is via
+
+$(x, y, a, t) \to 1 + (((x \cdot N + y) \cdot K + a) \cdot (T + 1) + t)$
+
+Further we will denote it as $(x, y, a, t)$ for clarity
 
 ### Constraints
 
-T+1 discrete time steps 0..T, each with its own graph:
+- Each agent has exactly one starting position (time $0$) and one target position (time $T$).
 
-- for two agents i, j and time t (i_x == j_x) and (i_y == j_y) <=> i==j
-- each agent j is at (s_j_x, s_j_y) at step 0 and at (t_j_x, t_j_y) at step T
-- agent j at time t+1 is present at the same field as in time t or on an adjacent field (5 options)
-- agent i at x1, y1 at t cannot swap positions wtih agent j at x2, y2 at t (positions at t+1 CANNOT be x2, y2 and x1, y2 respecitvelyl)
+$$\bigwedge_{a=0}^{K-1} (s_{a,x}, s_{a,y}, a, 0)$$
+$$\bigwedge_{a=0}^{K-1} (t_{a,x}, t_{a,y}, a, T)$$
+
+- Each agent can be present at exactly one position at a given time. This is realized via two constraints,
+enforcing at least one and at most one position.
+
+    - Placed at some position and not present at two distinct positions:
+$$\bigwedge_{t=0}^{T} \bigwedge_{a=0}^{K-1} \left( \bigvee_{(x, y) \in V} (x, y, a, t) \right)$$
+
+$$\bigwedge_{t=0}^{T} \bigwedge_{a=0}^{K-1} \bigwedge_{(x_1, y_1) < (x_2, y_2)} \left( \neg (x_1, y_1, a, t) \vee \neg (x_2, y_2, a, t) \right)$$
+
+- Transitions are valid, $N(x, y)$ denotes valid neighbors
+$$\bigwedge_{t=0}^{T-1} \bigwedge_{a=0}^{K-1} \bigwedge_{(x_1, y_1) \in V} \left( \neg (x_1, y_1, a, t) \vee \left(\bigvee_{(x_2, y_2) \in N(x_1, y_1)} (x_2, y_2, a, t + 1)\right) \right)$$
+
+- No two agents are present at the same position
+$$\bigwedge_{t=0}^{T} \bigwedge_{(x, y) \in V} \bigwedge_{a \neq b} \left( \neg (x, y, a, t) \vee \neg (x, y, b, t) \right)$$
+
+- Agents are not allowed to "swap" their positions in one time step, the $(x_1, y_1), (x_2, y_2)$ have to differ by exactly one in total to be valid neighbors
+$$\bigwedge_{t=0}^{T-1} \bigwedge_{\substack{(x_1, y_1), (x_2, y_2)}} \bigwedge_{a \neq b} \left( \neg (x_1, y_1, a, t) \vee \neg (x_2, y_2, a, t + 1) \vee \neg (x_2, y_2, b, t) \vee \neg (x_1, y_1, b, t + 1) \right)$$
+
 
 ## User documentation
 
@@ -78,4 +99,15 @@ Command-line options:
 
 The experiments were ran on Arch Linux 6.19.13 on CPU Intel i5-8265U (8) @ 3.900GHz.
 
-The idea behind constructing a large valid input was looping through a 'snake' shaped dense graph.
+Only a single run was performed for each input size, which is worth improving to get a more telling benchmark.
+
+The idea behind constructing a large valid input was looping through a 'snake' shaped dense graph. A helper tool `snake.py` is presented along those inputs. The agent count is exactly one less than $M \times N$.
+
+| M=N | #Agents | Time [s] | Makespan |
+| :--- | :---: | ---: | ---: |
+| 2 | 3 | 0.09 | 1 |
+| 3 | 8 | 0.09 | 1 |
+| 4 | 15 | 0.18 | 1 |
+| 5 | 24 | 1.01 | 1 |
+| 6 | 35 | 3.50 | 1 |
+| 7 | 48 | timeout | N/A |
