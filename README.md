@@ -14,7 +14,6 @@ Time is discrete, in steps $t \in \{0, 1, \dots, T\}$. In each time increment, e
 It specifies the agent positions on an $M \times N$ grid.
 Time or step count is not specified beforehand as this approach solves the makespan objective formulation, described below.
 
-
 The input file format of files under `input/` is following:
 
 ```
@@ -55,22 +54,22 @@ $$\bigwedge_{a=0}^{K-1} (s_{a,x}, s_{a,y}, a, 0)$$
 $$\bigwedge_{a=0}^{K-1} (t_{a,x}, t_{a,y}, a, T)$$
 
 - Each agent can be present at exactly one position at a given time. This is realized via two constraints,
-enforcing at least one and at most one position.
+  enforcing at least one and at most one position.
 
-    - Placed at some position and not present at two distinct positions:
-$$\bigwedge_{t=0}^{T} \bigwedge_{a=0}^{K-1} \left( \bigvee_{(x, y) \in V} (x, y, a, t) \right)$$
+            - Placed at some position and not present at two distinct positions:
+
+    $$\bigwedge_{t=0}^{T} \bigwedge_{a=0}^{K-1} \left( \bigvee_{(x, y) \in V} (x, y, a, t) \right)$$
 
 $$\bigwedge_{t=0}^{T} \bigwedge_{a=0}^{K-1} \bigwedge_{(x_1, y_1) < (x_2, y_2)} \left( \neg (x_1, y_1, a, t) \vee \neg (x_2, y_2, a, t) \right)$$
 
 - Transitions are valid, $N(x, y)$ denotes valid neighbors
-$$\bigwedge_{t=0}^{T-1} \bigwedge_{a=0}^{K-1} \bigwedge_{(x_1, y_1) \in V} \left( \neg (x_1, y_1, a, t) \vee \left(\bigvee_{(x_2, y_2) \in N(x_1, y_1)} (x_2, y_2, a, t + 1)\right) \right)$$
+  $$\bigwedge_{t=0}^{T-1} \bigwedge_{a=0}^{K-1} \bigwedge_{(x_1, y_1) \in V} \left( \neg (x_1, y_1, a, t) \vee \left(\bigvee_{(x_2, y_2) \in N(x_1, y_1)} (x_2, y_2, a, t + 1)\right) \right)$$
 
 - No two agents are present at the same position
-$$\bigwedge_{t=0}^{T} \bigwedge_{(x, y) \in V} \bigwedge_{a \neq b} \left( \neg (x, y, a, t) \vee \neg (x, y, b, t) \right)$$
+  $$\bigwedge_{t=0}^{T} \bigwedge_{(x, y) \in V} \bigwedge_{a \neq b} \left( \neg (x, y, a, t) \vee \neg (x, y, b, t) \right)$$
 
 - Agents are not allowed to "swap" their positions in one time step, the $(x_1, y_1), (x_2, y_2)$ have to differ by exactly one in total to be valid neighbors
-$$\bigwedge_{t=0}^{T-1} \bigwedge_{\substack{(x_1, y_1), (x_2, y_2)}} \bigwedge_{a \neq b} \left( \neg (x_1, y_1, a, t) \vee \neg (x_2, y_2, a, t + 1) \vee \neg (x_2, y_2, b, t) \vee \neg (x_1, y_1, b, t + 1) \right)$$
-
+  $$\bigwedge_{t=0}^{T-1} \bigwedge_{\substack{(x_1, y_1), (x_2, y_2)}} \bigwedge_{a \neq b} \left( \neg (x_1, y_1, a, t) \vee \neg (x_2, y_2, a, t + 1) \vee \neg (x_2, y_2, b, t) \vee \neg (x_1, y_1, b, t + 1) \right)$$
 
 ## User documentation
 
@@ -104,10 +103,10 @@ Only a single run was performed for each input size, which is worth improving to
 The idea behind constructing a large valid input was looping through a 'snake' shaped dense graph. A helper tool `snake.py` is presented along those inputs. The agent count is exactly one less than $M \times N$.
 
 | M=N | #Agents | Time [s] | Makespan |
-| :--- | :---: | ---: | ---: |
-| 2 | 3 | 0.09 | 1 |
-| 3 | 8 | 0.09 | 1 |
-| 4 | 15 | 0.18 | 1 |
-| 5 | 24 | 1.01 | 1 |
-| 6 | 35 | 3.50 | 1 |
-| 7 | 48 | timeout | N/A |
+| :-- | :-----: | -------: | -------: |
+| 2   |    3    |     0.07 |        2 |
+| 3   |    8    |     0.10 |        5 |
+| 4   |   15    |     0.39 |        5 |
+| 5   |   24    |     18.0 |        7 |
+| 6   |   35    |  timeout |      N/A |
+| 7   |   48    |  timeout |      N/A |
